@@ -1,0 +1,55 @@
+{
+    "name": "@gutricious/browser-tracker",
+    "version": "1.0.0",
+    "description": "Gutricious Browser Analytics Tracker - High-performance event tracking with offline support",
+    "main": "dist/index.cjs.js",
+    "module": "dist/index.esm.js",
+    "browser": "dist/gutricious-tracker.min.js",
+    "types": "dist/index.d.ts",
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "rollup -c rollup.config.js",
+        "build:watch": "rollup -c rollup.config.js -w",
+        "test": "jest",
+        "test:e2e": "playwright test",
+        "lint": "eslint src --ext .ts",
+        "typecheck": "tsc --noEmit"
+    },
+    "keywords": [
+        "analytics",
+        "tracking",
+        "events",
+        "gutricious",
+        "marketing",
+        "web-analytics"
+    ],
+    "author": "Gutricious",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/gutricious/browser-tracker.git"
+    },
+    "dependencies": {
+        "@snowplow/tracker-core": "workspace:*"
+    },
+    "devDependencies": {
+        "@rollup/plugin-commonjs": "^25.0.0",
+        "@rollup/plugin-node-resolve": "^15.0.0",
+        "@rollup/plugin-replace": "^5.0.0",
+        "@rollup/plugin-terser": "^0.4.0",
+        "@rollup/plugin-typescript": "^11.0.0",
+        "@types/node": "^20.0.0",
+        "rollup": "^4.0.0",
+        "rollup-plugin-dts": "^6.0.0",
+        "typescript": "^5.0.0"
+    },
+    "peerDependencies": {},
+    "engines": {
+        "node": ">=18"
+    },
+    "publishConfig": {
+        "access": "public"
+    }
+}

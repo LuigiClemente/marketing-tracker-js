@@ -5,9 +5,14 @@ import { EmitterEvent, newEmitterEvent } from './emitter_event';
 import { newEventStorePayload } from '../event_store_payload';
 import { LOG } from '../logger';
 
+// Gutricious Emitter exports
+export { newGutricousEmitter, GutricousEmitterConfig, mapPayloadToGutricious } from './gutricious_emitter';
+export * from './offline_queue';
+
 /**
  * A collection of event payloads which are sent to the collector.
  */
+
 export type EventBatch = Payload[];
 
 /**

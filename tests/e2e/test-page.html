@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gutricious Tracker Test Page</title>
+</head>
+<body>
+  <h1>Gutricious Tracker Test Page</h1>
+  <p>This page is used for E2E testing.</p>
+  
+  <button id="signup-btn">Sign Up</button>
+  <button id="track-btn" onclick="trackButtonClick()">Track Event</button>
+  
+  <script>
+    // Initialize Gutricious Tracker
+    window.Gutricious = window.Gutricious || {};
+    
+    // Configuration
+    window.Gutricious.config = {
+      workspaceId: 'test-ws-123',
+      collectorUrl: '/v1/track', // Relative URL for testing
+      debug: true
+    };
+    
+    // Event queue (persisted to localStorage)
+    const QUEUE_KEY = 'gutricious_event_queue';
+    
+    // Load queue from localStorage
+    function loadQueue() {
+      try {
+        const stored = localStorage.getItem(QUEUE_KEY);
+        return stored ? JSON.parse(stored) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+    
+    // Save queue to localStorage
+    function saveQueue(queue) {
+      try {
+        localStorage.setItem(QUEUE_KEY, JSON.stringify(queue));
+      } catch (e) {
+        console.error('Failed to save queue:', e);
+      }
+    }
+    
+    // Generate UUID v4
+    function generateUUID() {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+        const r = Math.random() * 16 | 0;
+        const v = c === 'x' ? r : (r & 0x3 | 0x8);
+        return v.toString(16);
+      });
+    }
+    
+    // Get or create anonymous ID
+    function getAnonymousId() {
+      let anonId = localStorage.getItem('gutricious_anonymous_id');
+      if (!anonId) {
+        anonId = generateUUID();
+        localStorage.setItem('gutricious_anonymous_id', anonId);
+      }
+      return anonId;
+    }
+    
+    // Get or create session ID (expires after 30 min inactivity)
+    function getSessionId() {
+      const SESSION_KEY = 'gutricious_session';
+      const SESSION_TIMEOUT = 30 * 60 * 1000; // 30 minutes
+      
+      let session = null;
+      try {
+        session = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+      } catch (e) {}
+      
+      const now = Date.now();
+      
+      if (!session || (now - session.lastActivity) > SESSION_TIMEOUT) {
+        session = {
+          id: generateUUID(),
+          lastActivity: now
+        };
+      } else {
+        session.lastActivity = now;
+      }
+      
+      localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+      return session.id;
+    }
+    
+    // Build event payload
+    function buildEvent(eventType, properties = {}) {
+      const config = window.Gutricious.config;
+      
+      if (!config.workspaceId) {
+        throw new Error('Gutricious: workspace_id is required');
+      }
+      
+      return {
+        workspace_id: config.workspaceId,
+        event_id: generateUUID(),
+        timestamp: Date.now(),
+        event_type: eventType,
+        source: 'web',
+        anonymous_id: getAnonymousId(),
+        session_id: getSessionId(),
+        properties_json: JSON.stringify(properties),
+        context_json: JSON.stringify({
+          user_agent: navigator.userAgent,
+          language: navigator.language,
+          screen_width: screen.width,
+          screen_height: screen.height
+        }),
+        url: window.location.href,
+        referrer: document.referrer,
+        library: '@gutricious/browser-tracker/1.0.0'
+      };
+    }
+    
+    // Send event (with offline queue)
+    async function sendEvent(event) {
+      const config = window.Gutricious.config;
+      const url = config.collectorUrl || 'https://api.gutricious.com/v1/track';
+      
+      // Queue first (localStorage persistence)
+      const queue = loadQueue();
+      queue.push(event);
+      saveQueue(queue);
+      
+      // Try to send
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(event),
+          keepalive: true
+        });
+        
+        if (response.ok) {
+          // Remove from queue on success
+          const updatedQueue = loadQueue().filter(e => e.event_id !== event.event_id);
+          saveQueue(updatedQueue);
+          
+          if (config.debug) {
+            console.log('[Gutricious] Event sent:', event.event_type);
+          }
+        } else {
+          console.warn('[Gutricious] Failed to send event, will retry');
+        }
+      } catch (e) {
+        if (config.debug) {
+          console.log('[Gutricious] Offline, event queued:', event.event_type);
+        }
+      }
+    }
+    
+    // Flush queued events
+    async function flushQueue() {
+      const queue = loadQueue();
+      if (queue.length === 0) return;
+      
+      const config = window.Gutricious.config;
+      const url = config.collectorUrl || 'https://api.gutricious.com/v1/track';
+      
+      for (const event of queue) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(event),
+            keepalive: true
+          });
+          
+          if (response.ok) {
+            const updatedQueue = loadQueue().filter(e => e.event_id !== event.event_id);
+            saveQueue(updatedQueue);
+          }
+        } catch (e) {
+          // Still offline, stop trying
+          break;
+        }
+      }
+    }
+    
+    // Public API
+    window.Gutricious.track = function(eventType, properties) {
+      const event = buildEvent(eventType, properties);
+      sendEvent(event);
+    };
+    
+    window.Gutricious.flush = flushQueue;
+    
+    window.Gutricious.identify = function(userId) {
+      localStorage.setItem('gutricious_user_id', userId);
+    };
+    
+    // Auto-track page view
+    window.Gutricious.track('page_view', {
+      title: document.title,
+      path: window.location.pathname
+    });
+    
+    // Flush queue on page load (for offline events)
+    flushQueue();
+    
+    // Flush on online event
+    window.addEventListener('online', flushQueue);
+    
+    // Send pending events on unload with sendBeacon
+    window.addEventListener('beforeunload', function() {
+      const queue = loadQueue();
+      if (queue.length > 0 && navigator.sendBeacon) {
+        const url = window.Gutricious.config.collectorUrl || 'https://api.gutricious.com/v1/track';
+        for (const event of queue) {
+          navigator.sendBeacon(url, JSON.stringify(event));
+        }
+      }
+    });
+    
+    // Helper for button click
+    function trackButtonClick() {
+      window.Gutricious.track('button_click', { buttonId: 'track-btn' });
+    }
+  </script>
+</body>
+</html>

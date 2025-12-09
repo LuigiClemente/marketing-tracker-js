@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>No Config Test</title>
+</head>
+
+<body>
+    <h1>No Config Test Page</h1>
+
+    <script>
+        // Tracker without configuration (should throw error)
+        window.Gutricious = {
+            config: {}, // Missing workspaceId
+            track: function (eventType, properties) {
+                if (!this.config.workspaceId) {
+                    throw new Error('Gutricious: workspace_id is required');
+                }
+            }
+        };
+    </script>
+</body>
+
+</html>
